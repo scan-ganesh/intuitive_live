@@ -18,6 +18,10 @@ dotenv.load_dotenv()
 
 
 IST = ZoneInfo("Asia/Kolkata")
+# Must match backtested hybrid: 25% target + trailing
+# Keep these as tunables, do not hardcode 0.10 / 0.25 inside the function
+TARGET_PCT = 0.25
+TRAIL_OFFSET_MULT = 1.0
 
 TELEGRAM_PROVIDER = os.getenv("TELEGRAM_URL")
 
@@ -163,23 +167,54 @@ def execute_strategy(underlying: str, broker: BaseBroker):
         current_premium = active_position.current_premium
         entry_price = active_position.buy_price
 
-        # Target 10%
-        if entry_price > 0 and (current_premium - entry_price) / entry_price >= 0.10:
+        # Target 25% - hybrid, same as backtest
+        if entry_price > 0 and (current_premium - entry_price) / entry_price >= TARGET_PCT:
             send_telegram_message(f"{underlying}: EXIT (TARGET) | Profit: {int(current_premium-entry_price)}")
             broker.square_off_all_positions(underlying)
             return
 
         # Stop Loss management blocks...
+        
+        # --- Trailing Stop, persisted in Firestore ---
         candle_reference_data = ku.retrieve_candle_reference_data(underlying)
 
-        if candle_reference_data:
+        if candle_reference_data and len(df) > 0:
+            current_spot = float(df.iloc[-1]['close'])
             stop_loss_signal = candle_reference_data.get("stop_loss_signal")
-            current_spot = df.iloc[-1]['close']
-            if (stop_loss_signal == "below" and current_spot < candle_reference_data.get("low")) or (stop_loss_signal == "above" and current_spot > candle_reference_data.get("high")):
-                send_telegram_message(f"{underlying}: EXIT (STOP LOSS)| Loss: {int(current_premium-entry_price)}")
+
+            # Backward compat: position opened before this deploy has no trailing fields
+            if "trail_stop" not in candle_reference_data:
+                ref_high = float(candle_reference_data.get("high"))
+                ref_low = float(candle_reference_data.get("low"))
+                candle_reference_data["trail_offset"] = (ref_high - ref_low) * TRAIL_OFFSET_MULT
+                candle_reference_data["trail_stop"] = ref_low if stop_loss_signal == "below" else ref_high
+                candle_reference_data["best_spot"] = current_spot
+                ku.store_candle_reference_data(candle_reference_data, underlying)
+
+            # Update trailing stop, only moves in your favour
+            old_stop = float(candle_reference_data["trail_stop"])
+            trail_offset = float(candle_reference_data["trail_offset"])
+
+            if stop_loss_signal == "below":  # CE / green, stop moves up
+                best_spot = max(float(candle_reference_data.get("best_spot", current_spot)), current_spot)
+                candle_reference_data["best_spot"] = best_spot
+                new_stop = max(old_stop, best_spot - trail_offset)
+            else:  # PE / red, stop moves down
+                best_spot = min(float(candle_reference_data.get("best_spot", current_spot)), current_spot)
+                candle_reference_data["best_spot"] = best_spot
+                new_stop = min(old_stop, best_spot + trail_offset)
+
+            if new_stop != old_stop:
+                candle_reference_data["trail_stop"] = new_stop
+                ku.store_candle_reference_data(candle_reference_data, underlying)
+                send_telegram_message(f"{underlying}: Trail updated to {new_stop:.2f}, best_spot {best_spot:.2f}")
+
+            # Check trailing stop on candle close, same as backtest
+            trail_stop = float(candle_reference_data["trail_stop"])
+            if (stop_loss_signal == "below" and current_spot < trail_stop) or (stop_loss_signal == "above" and current_spot > trail_stop):
+                send_telegram_message(f"{underlying}: EXIT (TRAILING STOP {trail_stop:.2f}) | P&L: {int(current_premium-entry_price)}")
                 broker.square_off_all_positions(underlying)
                 return
-            # ... and so on
 
         # EOD Exit
         if current_time >= exit_cutoff:
@@ -237,7 +272,12 @@ def execute_strategy(underlying: str, broker: BaseBroker):
                 "body_size": body_size,
                 "candle_color": "green" if is_green else "red",
                 "stop_loss_signal": "below" if is_green else "above",
-                "expireAt": (datetime.now() + timedelta(hours=7)).isoformat()                
+                # --- Trailing state, same logic as backtest ---
+                "trail_offset": (float(prev_candle['high']) - float(prev_candle['low'])) * TRAIL_OFFSET_MULT,
+                "trail_stop": float(prev_candle['low']) if is_green else float(prev_candle['high']),
+                "best_spot": float(current_spot),
+                "entry_spot": float(current_spot),
+                "expireAt": (datetime.now() + timedelta(hours=7)).isoformat()
             }
             ku.store_candle_reference_data(candle_data, underlying)
             send_telegram_message(f"{underlying}: {right} order @ {itm_strike} placed successfully.")

@@ -1,5 +1,5 @@
 from typing import List
-import neo_utils as nu
+from . import neo_utils as nu
 from interfaces import BaseBroker, BrokerPosition
 import strategy_config   # Assumes interface is saved in interface.py
 

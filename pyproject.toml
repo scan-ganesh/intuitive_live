@@ -11,12 +11,10 @@ dependencies = [
     "google-cloud-firestore>=2.27.0",
     "google-cloud-secret-manager==2.*",
     "kiteconnect>=5.2.0",
-    "neo-api-client",
     "pyotp>=2.9.0",
     "python-dotenv>=1.0.0",
     "uvicorn>=0.28.0",
     "websockets>=8.1",
+    "kotakneoapi"
 ]
 
-[tool.uv.sources]
-neo-api-client = { git = "https://github.com/Kotak-Neo/Kotak-neo-api-v2.git", rev = "v2.0.1" }
