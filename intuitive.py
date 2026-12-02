@@ -177,7 +177,7 @@ def execute_strategy(underlying: str, broker: BaseBroker):
         # Stop Loss management blocks...
         
         # --- Trailing Stop, persisted in Firestore ---
-        candle_reference_data = ku.retrieve_candle_reference_data(underlying)
+        candle_reference_data = ku.retrieve_candle_reference_data(underlying, broker.get_name())
 
         if candle_reference_data and len(df) > 0:
             current_spot = float(df.iloc[-1]['close'])
@@ -190,7 +190,7 @@ def execute_strategy(underlying: str, broker: BaseBroker):
                 candle_reference_data["trail_offset"] = (ref_high - ref_low) * TRAIL_OFFSET_MULT
                 candle_reference_data["trail_stop"] = ref_low if stop_loss_signal == "below" else ref_high
                 candle_reference_data["best_spot"] = current_spot
-                ku.store_candle_reference_data(candle_reference_data, underlying)
+                ku.store_candle_reference_data(candle_reference_data, underlying, broker.get_name())
 
             # Update trailing stop, only moves in your favour
             old_stop = float(candle_reference_data["trail_stop"])
@@ -207,7 +207,7 @@ def execute_strategy(underlying: str, broker: BaseBroker):
 
             if new_stop != old_stop:
                 candle_reference_data["trail_stop"] = new_stop
-                ku.store_candle_reference_data(candle_reference_data, underlying)
+                ku.store_candle_reference_data(candle_reference_data, underlying, broker.get_name())
                 send_telegram_message(f"{underlying}: Trail updated to {new_stop:.2f}, best_spot {best_spot:.2f}")
 
             # Check trailing stop on candle close, same as backtest
@@ -280,7 +280,7 @@ def execute_strategy(underlying: str, broker: BaseBroker):
                 "entry_spot": float(current_spot),
                 "expireAt": (datetime.now() + timedelta(hours=7)).isoformat()
             }
-            ku.store_candle_reference_data(candle_data, underlying)
+            ku.store_candle_reference_data(candle_data, underlying, broker.get_name())
             send_telegram_message(f"{underlying}: {right} order @ {itm_strike} placed successfully.")
 
 

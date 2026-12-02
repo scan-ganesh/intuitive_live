@@ -13,7 +13,7 @@ class KotakNeoAdapter(BaseBroker):
 
     def get_name(self) -> str:
         """Returns the name of the broker."""
-        return "Kotak Neo"
+        return "KotakNeo"
 
     def get_positions(self, underlying: str) -> List[BrokerPosition]:
         """Fetch raw positions from Neo and convert them into the clean format."""

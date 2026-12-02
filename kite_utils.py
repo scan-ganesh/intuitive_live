@@ -35,18 +35,18 @@ def get_customer_data():
     cache_timestamp = current_time
     return data
 
-def store_candle_reference_data(candle_data, underlying: str = "NIFTY"):
+def store_candle_reference_data(candle_data, underlying: str = "NIFTY", broker="Zerodha"):
     """Store candle data in Firestore for reference"""
     # document name should be today's date and underlying in yyyy-mm-dd-UNDERLYING format
 
-    doc_name = datetime.datetime.now().strftime("%Y-%m-%d") + f"-{underlying}"
+    doc_name = datetime.datetime.now().strftime("%Y-%m-%d") + f"-{underlying}-{broker}"
     db = firestore.Client()
     doc_ref = db.collection("candle_reference").document(doc_name)
     doc_ref.set(candle_data)
 
-def retrieve_candle_reference_data(underlying: str = "NIFTY"):
+def retrieve_candle_reference_data(underlying: str = "NIFTY", broker="Zerodha"):
     """Retrieve candle reference data from Firestore"""
-    doc_name = datetime.datetime.now().strftime("%Y-%m-%d") + f"-{underlying}"
+    doc_name = datetime.datetime.now().strftime("%Y-%m-%d") + f"-{underlying}-{broker}"
     db = firestore.Client()
     doc_ref = db.collection("candle_reference").document(doc_name)
     try:
