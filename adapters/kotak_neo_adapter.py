@@ -18,9 +18,7 @@ class KotakNeoAdapter(BaseBroker):
     def get_positions(self, underlying: str) -> List[BrokerPosition]:
         """Fetch raw positions from Neo and convert them into the clean format."""
         raw_positions = self.client.positions()
-        print(f"Raw positions data from Neo API: {raw_positions}")  # Debug log to inspect the raw responseß
         if raw_positions['stat'].lower() != 'ok':
-            print("No positions found in Neo API response.")
             return []
         
         normalized_positions = []

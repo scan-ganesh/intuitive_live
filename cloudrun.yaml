@@ -63,6 +63,22 @@ spec:
             secretKeyRef:
               name: KITE_API_KEY
               key: latest
+        - name: NEO_TOKEN
+          value: 90cdee83-cd6a-444b-8911-fac96ed20601
+        - name: NEO_MOBILE
+          value: '+919566044494'
+        - name: NEO_UCC
+          value: V1ZWD
+        - name: NEO_MPIN
+          valueFrom:
+            secretKeyRef:
+              name: NEO_MPIN
+              key: latest
+        - name: NEO_TOTP_SEED
+          valueFrom:
+            secretKeyRef:
+              name: NEO_TOTP_SEED
+              key: latest
         startupProbe:
           tcpSocket:
             port: 8080
