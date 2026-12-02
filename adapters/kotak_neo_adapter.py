@@ -48,14 +48,13 @@ class KotakNeoAdapter(BaseBroker):
         # Use your explicit internal payload structure mapped to Neo's SDK hooks
         payload = {
             "exchange_segment": strategy_config.get_config(underlying)["neo_exchange_segment"],
-            "product": "NRML",  # Assuming normal product type for options,
+            "product": "MIS",  
             "order_type": "MKT",  # Market order for immediate execution
             "underlying": underlying,
             "transaction_type": "B",  # 'B' for Buy
-            "market_protection": 1,  # No price protection for market orders
             "strike_price": strike_price,
             "right": right,
-            "quantity": quantity  # Represents multiplier factor (e.g. 1 lot)
+            "quantity": str(quantity)  # Represents multiplier factor (e.g. 1 lot)
         }
         
         order_id = nu.place_order(payload)

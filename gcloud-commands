@@ -1,14 +1,9 @@
+# Gemini suggested two step build and deploy process for GCP Cloud Run, so we will follow that.
+gcloud builds submit --config cloudbuild.yaml --region asia-south1 .
+gcloud run deploy nifty-straddle-service \
+  --image asia-south1-docker.pkg.dev/icewater/cloud-run-source-deploy/nifty-straddle-service:latest \
+  --region asia-south1
 
-# Run both the commands every time
-# This command has everything from the cloudbuild.yaml file, so you can skip that file and just run this command
-gcloud run deploy nifty-straddle-service --source . --region asia-south1
-
-
-gcloud builds submit . && gcloud run services replace cloudrun.yaml --region asia-south1
-
-
-# Build the container before deploying the service
-gcloud builds submit --tag asia-south1-docker.pkg.dev/icewater/trading-repo/nifty-straddle-image:latest .
 
 # Deploy it in the service
 gcloud run deploy nifty-straddle-service \

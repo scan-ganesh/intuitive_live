@@ -12,7 +12,8 @@ from fastapi import FastAPI, BackgroundTasks, status
 import uvicorn
 from interfaces import BaseBroker
 from adapters.zerodha_adapter import ZerodhaAdapter
-#from adapters.neo_utils import refresh_kotak_token_in_firestore
+from adapters.kotak_neo_adapter import KotakNeoAdapter
+from adapters.neo_utils import refresh_kotak_token_in_firestore
 
 dotenv.load_dotenv()
 
@@ -294,14 +295,18 @@ app = FastAPI(
 def run_strategy_pipeline():
     """Background task to execute the core trading loop"""
     print("⚡ Starting live trading strategy execution...")
-    current_execution_broker = ZerodhaAdapter()
-    try:
+    
+    brokers = [KotakNeoAdapter(), ZerodhaAdapter()]
+
+    for broker in brokers:
+        print(f"📡 Executing the strategy at: {broker.get_name()}")
         for underlying in strategy_config.get_all_underlyings():
-            print(f"📊 Processing {underlying} with {current_execution_broker.get_name()}")
-            execute_strategy(underlying, current_execution_broker)
-        print("✅ Strategy execution loop completed successfully.")
-    except Exception as e:
-        print(f"❌ Error during strategy execution: {str(e)}")
+            print(f"📊 Processing {underlying} with {broker.get_name()}")
+            try:
+                execute_strategy(underlying, broker)
+            except Exception as e:
+                print(f"❌ Error during strategy execution for {underlying}: {str(e)}")
+        print(f"✅ Strategy execution loop completed successfully for {broker.get_name()}.")
 
 @app.post("/trigger", status_code=status.HTTP_202_ACCEPTED)
 def trigger_trading_strategy(background_tasks: BackgroundTasks):
@@ -326,7 +331,7 @@ def revise_quantity():
 @app.get("/neo-login", status_code=status.HTTP_200_OK)
 def neo_login():
     """Logs into Kotak Neo and refreshes the session token in Firestore. Useful for manual triggering or debugging."""
-    #refresh_kotak_token_in_firestore()
+    refresh_kotak_token_in_firestore()
     return {"status": "ok", "message": "Kotak Neo token refreshed in Firestore."}
 
 

@@ -83,6 +83,30 @@ def get_cached_kotak_token() -> str:
         return doc_snapshot.to_dict().get("data", "")
     return ""
 
+def place_order(payload):
+    client = get_client()
+    if not client:
+        print("Failed to initialize Kotak Neo client.")
+        return None
+    tradingsymbol=calculate_trading_symbol(payload["underlying"], payload["strike_price"], payload["right"])
+    print(f"Placing order for {tradingsymbol} with quantity {payload['quantity']} and transaction type {payload['transaction_type']}")
+    try:
+
+        order_id = client.place_order(
+            product=payload["product"],  # Must match the original product (e.g., MIS, NRML, CNC)
+            exchange_segment=payload['exchange_segment'],
+            order_type=payload['order_type'],
+            trading_symbol=tradingsymbol,
+            validity="DAY",
+            price="0",  # Price is ignored for market orders
+            transaction_type=payload['transaction_type'],
+            quantity=payload['quantity'],
+        )
+        return order_id
+    except Exception as e:
+        print(f"Error placing order: {e}")
+        print("The payload was:", payload)
+        return None
 
 def square_off_strategy_positions(underlying):
     client = get_client()
