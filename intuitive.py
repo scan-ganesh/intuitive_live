@@ -14,7 +14,6 @@ from interfaces import BaseBroker
 from adapters.zerodha_adapter import ZerodhaAdapter
 from adapters.kotak_neo_adapter import KotakNeoAdapter
 from adapters.neo_utils import refresh_kotak_token_in_firestore
-from concurrent.futures import ThreadPoolExecutor, as_completed
 
 dotenv.load_dotenv()
 
@@ -293,34 +292,21 @@ app = FastAPI(
     description="SEBI-compliant Cloud Run Service for Options Trading"
 )
 
-def _run_single_task(underlying: str, broker: BaseBroker):
-    print(f"📊 Processing {underlying} with {broker.get_name()}")
-    execute_strategy(underlying, broker)
-    return underlying, broker.get_name()
-
-
 def run_strategy_pipeline():
-    """Background task to execute the core trading loop in parallel"""
+    """Background task to execute the core trading loop"""
     print("⚡ Starting live trading strategy execution...")
-
+    
     brokers = [KotakNeoAdapter(), ZerodhaAdapter()]
-    underlyings = strategy_config.get_all_underlyings()
-    tasks = [(underlying, broker) for broker in brokers for underlying in underlyings]
 
-    max_workers = min(len(tasks), 6)
-    with ThreadPoolExecutor(max_workers=max_workers) as executor:
-        future_to_task = {
-            executor.submit(_run_single_task, underlying, broker): (underlying, broker)
-            for underlying, broker in tasks
-        }
-
-        for future in as_completed(future_to_task):
-            underlying, broker = future_to_task[future]
+    for broker in brokers:
+        print(f"📡 Executing the strategy at: {broker.get_name()}")
+        for underlying in strategy_config.get_all_underlyings():
+            print(f"📊 Processing {underlying} with {broker.get_name()}")
             try:
-                future.result()
-                print(f"✅ Completed {underlying} on {broker.get_name()}.")
+                execute_strategy(underlying, broker)
             except Exception as e:
-                print(f"❌ Error during strategy execution for {underlying} on {broker.get_name()}: {str(e)}")
+                print(f"❌ Error during strategy execution for {underlying}: {str(e)}")
+        print(f"✅ Strategy execution loop completed successfully for {broker.get_name()}.")
 
 @app.post("/trigger", status_code=status.HTTP_202_ACCEPTED)
 def trigger_trading_strategy(background_tasks: BackgroundTasks):

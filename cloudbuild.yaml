@@ -1,12 +1,32 @@
 steps:
-- name: 'gcr.io/cloud-builders/docker'
-  env:
-    - 'DOCKER_BUILDKIT=1'
-  args: [
-    'build', 
-    '--tag', 'asia-south1-docker.pkg.dev/icewater/cloud-run-source-deploy/nifty-straddle-service',
-    '--cache-from', 'asia-south1-docker.pkg.dev/icewater/cloud-run-source-deploy/nifty-straddle-service',
-    '.'
-  ]
+  - name: 'gcr.io/cloud-builders/docker'
+    args:
+      - 'build'
+      - '-t'
+      - 'asia-south1-docker.pkg.dev/icewater/cloud-run-source-deploy/nifty-straddle-service:$SHORT_SHA'
+      - '-t'
+      - 'asia-south1-docker.pkg.dev/icewater/cloud-run-source-deploy/nifty-straddle-service:latest'
+      - '.'
+
+  - name: 'gcr.io/cloud-builders/docker'
+    args:
+      - 'push'
+      - '--all-tags'
+      - 'asia-south1-docker.pkg.dev/icewater/cloud-run-source-deploy/nifty-straddle-service'
+
+  - name: 'gcr.io/google.com/cloudsdktool/cloud-sdk'
+    entrypoint: gcloud
+    args:
+      - 'run'
+      - 'deploy'
+      - 'nifty-straddle-service'
+      - '--image'
+      - 'asia-south1-docker.pkg.dev/icewater/cloud-run-source-deploy/nifty-straddle-service:$SHORT_SHA'
+      - '--region'
+      - 'asia-south1'
+      - '--tag'
+      - 'latest-auto'
+
 images:
-- 'asia-south1-docker.pkg.dev/icewater/cloud-run-source-deploy/nifty-straddle-service'
+  - 'asia-south1-docker.pkg.dev/icewater/cloud-run-source-deploy/nifty-straddle-service:$SHORT_SHA'
+  - 'asia-south1-docker.pkg.dev/icewater/cloud-run-source-deploy/nifty-straddle-service:latest'

@@ -8,7 +8,7 @@ import pyotp
 from datetime import datetime, date
 from google.cloud import firestore
 
-from utils.storage_utils import get_next_expiry_date_v2
+from utils.storage_utils import get_next_expiry_date_v2, _get_underlying_reference_data
 import pandas as pd
 
 from dotenv import load_dotenv
@@ -83,6 +83,7 @@ def get_cached_kotak_token() -> str:
         return doc_snapshot.to_dict().get("data", "")
     return ""
 
+
 def place_order(payload):
     client = get_client()
     if not client:
@@ -100,7 +101,7 @@ def place_order(payload):
             validity="DAY",
             price="0",  # Price is ignored for market orders
             transaction_type=payload['transaction_type'],
-            quantity=payload['quantity'],
+            quantity=payload['quantity'] * _get_underlying_reference_data(payload['underlying'])['lot_size'],
         )
         return order_id
     except Exception as e:

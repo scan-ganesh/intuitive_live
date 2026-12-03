@@ -1,4 +1,6 @@
 # Gemini suggested two step build and deploy process for GCP Cloud Run, so we will follow that.
+# Just in case you want to add a specific tag for traffic routing later, you can do so by adding --tag parameter
+
 gcloud builds submit --config cloudbuild.yaml --region asia-south1 .
 gcloud run deploy nifty-straddle-service \
   --image asia-south1-docker.pkg.dev/icewater/cloud-run-source-deploy/nifty-straddle-service:latest \
