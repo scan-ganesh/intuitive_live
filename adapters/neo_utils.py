@@ -101,7 +101,7 @@ def place_order(payload):
             validity="DAY",
             price="0",  # Price is ignored for market orders
             transaction_type=payload['transaction_type'],
-            quantity=payload['quantity'] * _get_underlying_reference_data(payload['underlying'])['lot_size'],
+            quantity=str(payload['quantity'] * _get_underlying_reference_data(payload['underlying'])['lot_size']),
         )
         return order_id
     except Exception as e:
