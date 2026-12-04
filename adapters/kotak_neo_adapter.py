@@ -52,7 +52,7 @@ class KotakNeoAdapter(BaseBroker):
             "transaction_type": "B",  # 'B' for Buy
             "strike_price": strike_price,
             "right": right,
-            "quantity": str(quantity)  # Represents multiplier factor (e.g. 1 lot)
+            "quantity": quantity  # Represents multiplier factor (e.g. 1 lot)
         }
         
         order_id = nu.place_order(payload)
