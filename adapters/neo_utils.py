@@ -90,6 +90,9 @@ def place_order(payload):
         print("Failed to initialize Kotak Neo client.")
         return None
     tradingsymbol=calculate_trading_symbol(payload["underlying"], payload["strike_price"], payload["right"])
+    if tradingsymbol == "":
+        print(f"Tradingsymbol is not calculated properly for {payload['underlying']} in Kotak Neo..")
+        return 0
     print(f"Placing order for {tradingsymbol} with quantity {payload['quantity']} and transaction type {payload['transaction_type']}")
     try:
 
@@ -158,16 +161,25 @@ def square_off_strategy_positions(underlying):
 def calculate_trading_symbol(underlying, strike, right):
 
     expiry_date_v2, is_last_in_month = get_next_expiry_date_v2(date.today().strftime("%Y-%m-%d"), underlying)
+    expiry_date = pd.to_datetime(expiry_date_v2).strftime("%d%b%y").upper()
 
-    
-    date_format = "%d%b%y" if not is_last_in_month else "%y%b"
-    expiry_dt = pd.to_datetime(expiry_date_v2).strftime(date_format).upper()
-    
+    client = get_client()
+    # We we will use the search_scrip feature in the client instead of manually figuring out the values
 
-    trading_symbol = f"{underlying}{expiry_dt}{strike}{right.upper()}"
-    return trading_symbol
+    results = client.search_scrip(exchange_segment='nse_fo', symbol=underlying, expiry=expiry_date_v2, strike_price=str(strike), option_type=right.upper())
+    # if the results is of dict type with a message, then we will go with a fall back option of removing the expiry and trying
+    if isinstance(results, dict):
+        print('The regular search resulted in empty array')
+        results = client.search_scrip(exchange_segment='nse_fo', symbol=underlying, strike_price=str(strike), option_type=right.upper())
+        # verify whether the results is a list
+        # it is a hack that we look for the symbol in the pScripRefKey
+        lookfor = underlying + expiry_date + str(strike)
+        for result in results:
+            if result['pScripRefKey'].startswith(lookfor):
+                return result['pTrdSymbol']
 
-import pandas as pd
+    # We should implement something manually - TBD
+    return ""
 
 
 

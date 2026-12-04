@@ -15,6 +15,15 @@ class KotakNeoAdapter(BaseBroker):
         """Returns the name of the broker."""
         return "KotakNeo"
 
+    def get_ltp(self, instrument_token):
+        try:
+            quotes = self.client.quotes([{"instrument_token": instrument_token, "exchange_segment": "nse_fo"}])
+            return quotes['ltp']
+        except Exception as e:
+            print(f"Exception while calling quotes for {instrument_token} in KotakNeo")
+            print(e)
+
+
     def get_positions(self, underlying: str) -> List[BrokerPosition]:
         """Fetch raw positions from Neo and convert them into the clean format."""
         raw_positions = self.client.positions()
@@ -24,15 +33,15 @@ class KotakNeoAdapter(BaseBroker):
         normalized_positions = []
         
         for pos in raw_positions['data']:
-            if underlying.upper() not in pos.get("trdSym", "").upper() or int(pos.get("qty", 0)) == 0:
+            if pos.get("trdSym", "").upper().startswith(underlying.upper()) or int(pos.get("qty", 0)) == 0:
                 continue  # Skip positions that don't match the underlying filter or have zero quantity
 
             normalized_positions.append(
                 BrokerPosition(
                     trading_symbol=pos.get("trdSym", "Unknown"),
                     buy_price=float(pos.get("buyAmt", 0.0)),
-                    current_premium=float(pos.get("prc", 0.0)),
-                    quantity=int(pos.get("qty", 0))
+                    current_premium=self.get_ltp(pos['tok']),
+                    quantity=int(pos.get("flBuyQty") - pos.get("flSellQty"))
                 )
             )
         return normalized_positions
