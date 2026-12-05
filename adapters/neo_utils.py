@@ -89,7 +89,7 @@ def place_order(payload):
     if not client:
         print("Failed to initialize Kotak Neo client.")
         return None
-    tradingsymbol=calculate_trading_symbol(payload["underlying"], payload["strike_price"], payload["right"])
+    tradingsymbol=calculate_trading_symbol(payload["underlying"], payload["strike_price"], payload["right"], payload['exchange_segment'])
     if tradingsymbol == "":
         print(f"Tradingsymbol is not calculated properly for {payload['underlying']} in Kotak Neo..")
         return 0
@@ -158,25 +158,36 @@ def square_off_strategy_positions(underlying):
         print(f"Error executing square off: {e}")
 
 
-def calculate_trading_symbol(underlying, strike, right):
+def calculate_trading_symbol(underlying, strike, right, exchange_segment):
 
     expiry_date_v2, is_last_in_month = get_next_expiry_date_v2(date.today().strftime("%Y-%m-%d"), underlying)
-    expiry_date = pd.to_datetime(expiry_date_v2).strftime("%d%b%y").upper()
+    expiry_date = pd.to_datetime(expiry_date_v2).strftime("%d%b%Y").upper()
 
     client = get_client()
     # We we will use the search_scrip feature in the client instead of manually figuring out the values
 
-    results = client.search_scrip(exchange_segment='nse_fo', symbol=underlying, expiry=expiry_date_v2, strike_price=str(strike), option_type=right.upper())
+    results = client.search_scrip(exchange_segment=exchange_segment, symbol=underlying, expiry=expiry_date, strike_price=str(strike), option_type=right.upper())
     # if the results is of dict type with a message, then we will go with a fall back option of removing the expiry and trying
     if isinstance(results, dict):
-        print('The regular search resulted in empty array')
-        results = client.search_scrip(exchange_segment='nse_fo', symbol=underlying, strike_price=str(strike), option_type=right.upper())
-        # verify whether the results is a list
-        # it is a hack that we look for the symbol in the pScripRefKey
-        lookfor = underlying + expiry_date + str(strike)
-        for result in results:
-            if result['pScripRefKey'].startswith(lookfor):
-                return result['pTrdSymbol']
+        # First fallback - Deduct 10 years from the expiry date. Even the SDK does that for other segments like sensex.
+        ten_years = pd.to_timedelta(315511200, unit="s")
+        new_expiry = (pd.to_datetime(expiry_date_v2) - ten_years).strftime("%Y-%m-%d")
+        expiry_date = pd.to_datetime(new_expiry).strftime("%d%b%Y").upper()
+        results = client.search_scrip(exchange_segment=exchange_segment, symbol=underlying, expiry=expiry_date, strike_price=str(strike), option_type=right.upper())
+
+        if isinstance(results, dict):
+            # Fallback #2
+            results = client.search_scrip(exchange_segment=exchange_segment, symbol=underlying, strike_price=str(strike), option_type=right.upper())
+            # verify whether the results is a list
+            # it is a hack that we look for the symbol in the pScripRefKey
+            lookfor = underlying + expiry_date + str(strike)
+            for result in results:
+                if result['pScripRefKey'].startswith(lookfor):
+                    return result['pTrdSymbol']
+        else:
+            return results[0]['pTrdSymbol']
+    else:
+        return results[0]['pTrdSymbol']
 
     # We should implement something manually - TBD
     return ""

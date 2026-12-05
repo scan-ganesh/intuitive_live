@@ -21,6 +21,7 @@ def _get_underlying_reference_data(underlying):
     data = doc_snapshot.to_dict()
     
     cached_data = {
+        'neo_exchange_'
         'lot_size': data.get('lot_size', 0),
         'exchange': data.get('exchange', ''),
         'options': sorted(list(data.get('options', [])))
