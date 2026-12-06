@@ -301,6 +301,19 @@ def run_strategy_pipeline():
     for broker in brokers:
         print(f"📡 Executing the strategy at: {broker.get_name()}")
         for underlying in strategy_config.get_all_underlyings():
+            # filtering happens here based on the brokers enabled
+            config = strategy_config.get_config(underlying)
+            broker_enabled = False
+            if "brokers" in config:
+                for config_broker in config["brokers"]:
+                    if broker.get_name() == config_broker:
+                        broker_enabled = True
+
+            if not broker_enabled:
+                print(f"Broker {broker.get_name()} is not enabled for {underlying}")
+                continue
+
+
             print(f"📊 Processing {underlying} with {broker.get_name()}")
             try:
                 execute_strategy(underlying, broker)
