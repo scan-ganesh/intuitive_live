@@ -149,8 +149,7 @@ def square_off_strategy_positions(underlying):
                 validity="DAY",
                 price="0",  # Price is ignored for market orders
                 transaction_type=transaction_type,
-                quantity=action_qty,
-                market_protection="1"
+                quantity=action_qty
             )
             print(f"Squared off {pos['tradingsymbol']} | Order ID: {order_id}")
 

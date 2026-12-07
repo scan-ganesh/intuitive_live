@@ -15,10 +15,10 @@ class KotakNeoAdapter(BaseBroker):
         """Returns the name of the broker."""
         return "KotakNeo"
 
-    def get_ltp(self, instrument_token):
+    def get_ltp(self, instrument_token, exchange_segment="nse_fo") -> float:
         try:
-            quotes = self.client.quotes([{"instrument_token": instrument_token, "exchange_segment": "nse_fo"}])
-            return quotes['ltp']
+            quotes = self.client.quotes([{"instrument_token": instrument_token, "exchange_segment": exchange_segment}])
+            return quotes[0]['ltp']
         except Exception as e:
             print(f"Exception while calling quotes for {instrument_token} in KotakNeo")
             print(e)
@@ -33,15 +33,14 @@ class KotakNeoAdapter(BaseBroker):
         normalized_positions = []
         
         for pos in raw_positions['data']:
-            if pos.get("trdSym", "").upper().startswith(underlying.upper()) or int(pos.get("qty", 0)) == 0:
-                continue  # Skip positions that don't match the underlying filter or have zero quantity
-
-            normalized_positions.append(
-                BrokerPosition(
+            if pos.get("trdSym", "").upper().startswith(underlying.upper()) and (int(pos.get("flBuyQty", 0)) - int(pos.get("flSellQty", 0))) != 0:
+                print("adding a row now..")
+                normalized_positions.append(
+                    BrokerPosition(
                     trading_symbol=pos.get("trdSym", "Unknown"),
-                    buy_price=float(pos.get("buyAmt", 0.0)),
-                    current_premium=self.get_ltp(pos['tok']),
-                    quantity=int(pos.get("flBuyQty") - pos.get("flSellQty"))
+                    buy_price=float(pos.get("buyAmt", 0.0)) / float(pos.get("lotSz")),
+                    current_premium=self.get_ltp(pos['tok'], exchange_segment=pos.get("exSeg", "nse_fo")),
+                    quantity=int(pos.get("flBuyQty", 0)) - int(pos.get("flSellQty", 0))
                 )
             )
         return normalized_positions
