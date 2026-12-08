@@ -18,7 +18,7 @@ class KotakNeoAdapter(BaseBroker):
     def get_ltp(self, instrument_token, exchange_segment="nse_fo") -> float:
         try:
             quotes = self.client.quotes([{"instrument_token": instrument_token, "exchange_segment": exchange_segment}])
-            return quotes[0]['ltp']
+            return float(quotes[0]['ltp'])
         except Exception as e:
             print(f"Exception while calling quotes for {instrument_token} in KotakNeo")
             print(e)
