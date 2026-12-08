@@ -121,23 +121,20 @@ def square_off_strategy_positions(underlying):
         for pos in positions:
             if underlying.upper() not in pos.get("sym", "").upper():
                 continue  # Skip positions that don't match the underlying filter
+            buy_qty = int(pos.get("flBuyQty", 0))
+            sell_qty = int(pos.get("flSellQty", 0))
+            net_qty = buy_qty - sell_qty
+            
 
-            quantity = pos.get("flBuyQty", 0)
-
-            print(f"Preparing to square off position: {pos['trdSym']} | Quantity: {quantity}")
+            print(f"Preparing to square off position: {pos['trdSym']} | Quantity: {net_qty}")
             
             # Skip if the position is already squared off (quantity is 0)
-            if int(quantity) == 0:
+            if net_qty == 0:
                 continue
 
             # Determine the opposite transaction type to close out
-            if int(quantity) > 0:
-                transaction_type = "S"
-                action_qty = quantity
-            else:
-                transaction_type = "B"
-                action_qty = abs(quantity)
-
+            exit_side = "S" if net_qty > 0 else "B"
+            exit_qty = str(abs(net_qty))
             print( pos)
 
             # Place the counter order to square off
@@ -148,10 +145,10 @@ def square_off_strategy_positions(underlying):
                 trading_symbol=pos["trdSym"],
                 validity="DAY",
                 price="0",  # Price is ignored for market orders
-                transaction_type=transaction_type,
-                quantity=action_qty
+                transaction_type=exit_side,
+                quantity=exit_qty
             )
-            print(f"Squared off {pos['tradingsymbol']} | Order ID: {order_id}")
+            print(f"Squared off {pos['trdSym']} | Order ID: {order_id}")
 
     except Exception as e:
         print(f"Error executing square off: {e}")
