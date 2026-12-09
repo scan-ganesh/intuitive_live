@@ -29,16 +29,16 @@ class KotakNeoAdapter(BaseBroker):
         raw_positions = self.client.positions()
         if raw_positions['stat'].lower() != 'ok':
             return []
-        
+
         normalized_positions = []
         
         for pos in raw_positions['data']:
+
             if pos.get("trdSym", "").upper().startswith(underlying.upper()) and (int(pos.get("flBuyQty", 0)) - int(pos.get("flSellQty", 0))) != 0:
-                print("adding a row now..")
                 normalized_positions.append(
                     BrokerPosition(
                     trading_symbol=pos.get("trdSym", "Unknown"),
-                    buy_price=float(pos.get("buyAmt", 0.0)) / float(pos.get("lotSz")),
+                    buy_price=nu.get_purchase_price(underlying=underlying),
                     current_premium=self.get_ltp(pos['tok'], exchange_segment=pos.get("exSeg", "nse_fo")),
                     quantity=int(pos.get("flBuyQty", 0)) - int(pos.get("flSellQty", 0))
                 )

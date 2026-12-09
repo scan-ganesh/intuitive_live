@@ -32,6 +32,34 @@ def get_client():
     client.configuration.base_url = data.get("baseUrl")
     return client
 
+def get_purchase_price(underlying, transaction_type="B"):
+    """ Fetches the exacty purchase price from the trade_report sorted by the most recent trade for the given underlying and transaction type. """
+    client = get_client()
+    if not client:
+        print("Failed to initialize Kotak Neo client.")
+        return 0.0
+
+    try:
+        trade_report = client.trade_report()
+        trades = trade_report.get('data', [])
+        
+        # Filter trades for the given underlying and transaction type
+        filtered_trades = [
+            trade for trade in trades 
+            if trade.get("sym", "").upper().startswith(underlying.upper()) and trade.get("trnsTp") == transaction_type
+        ]
+        
+        # Sort by timestamp descending to get the most recent trade first
+        sorted_trades = sorted(filtered_trades, key=lambda x: x.get("flTm", ""), reverse=True)
+        
+        if sorted_trades:
+            most_recent_trade = sorted_trades[0]
+            return float(most_recent_trade.get("avgPrc", 0.0))
+        
+    except Exception as e:
+        print(f"Error fetching purchase price for {underlying}: {e}")
+    
+    return 0.0
 
 def refresh_kotak_token_in_firestore():
     """Generates token and caches it directly to your active Firestore database."""
