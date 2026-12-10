@@ -1,8 +1,10 @@
 from breeze_connect import breeze_connect as breeze
 import time
 import os
+import threading
 from dotenv import load_dotenv
 
+_breeze_lock = threading.Lock()
 load_dotenv()
 
 # --- Configuration ---
@@ -16,6 +18,9 @@ cache_timestamp = 0
 CACHE_TTL_SECONDS = 7 * 3600 # 7 hours
 
 api_counter = 0
+
+# Patch once at startup rather than inside the session generator
+breeze.BreezeConnect.get_stock_script_list = lambda self: []
 
 def generate_session():
     global breeze_session_cache, cache_timestamp, api_counter
@@ -35,26 +40,30 @@ def generate_session():
         print("✅ Using cached session")
         return breeze_session_cache
 
-    print("🔄 Cache expired or empty. Generating new session...")
 
-    try:
-        # a recent research shows that the BreezeConnect library tries to fetch huge master list during session generation, which takes a huge amount of time. We will override that method to return an empty list to avoid unnecessary API calls.
-        breeze.BreezeConnect.get_stock_script_list = lambda self: []
-        bc = breeze.BreezeConnect(api_key=app_key)
-        start_time = time.time()
-        bc.generate_session(api_secret=app_secret, session_token=api_session)
-        end_time = time.time()
-        print(f"Session generated in {end_time - start_time:.2f} seconds")
-        # Update cache
-        breeze_session_cache = bc
-        cache_timestamp = current_time
-        
-        print("✅ New session generated and cached")
-        return bc
-        
-    except Exception as e:
-        print(f"❌ Error generating session: {e}")
-        raise
+    with _breeze_lock:
+        now = time.time()
+        if breeze_session_cache is not None and (now - cache_timestamp < CACHE_TTL_SECONDS):
+            print("✅ Using cached session (populated while waiting)")
+            return breeze_session_cache
+        print("🔄 Cache expired or empty. Generating new session...")
+        try:
+            # a recent research shows that the BreezeConnect library tries to fetch huge master list during session generation, which takes a huge amount of time. We will override that method to return an empty list to avoid unnecessary API calls.
+            bc = breeze.BreezeConnect(api_key=app_key)
+            start_time = time.time()
+            bc.generate_session(api_secret=app_secret, session_token=api_session)
+            end_time = time.time()
+            print(f"Session generated in {end_time - start_time:.2f} seconds")
+            # Update cache
+            breeze_session_cache = bc
+            cache_timestamp = current_time
+            
+            print("✅ New session generated and cached")
+            return bc
+            
+        except Exception as e:
+            print(f"❌ Error generating session: {e}")
+            raise
 
 # --- Main Function ---
 

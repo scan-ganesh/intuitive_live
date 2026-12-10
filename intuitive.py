@@ -316,6 +316,10 @@ def run_strategy_pipeline():
     brokers = [KotakNeoAdapter(), ZerodhaAdapter()]
     underlyings = strategy_config.get_all_underlyings()
 
+    # Due to concurrency introduction, we have introduced a thread lock in generate_session method of breeze utils.
+    # just to make sure that everything goes smooth, we will call that method once.
+    bu.generate_session()
+
     # 1. Sequential Breeze fetches only (avoids Breeze rate limits & duplicate calls)
     history_by_underlying = {}
     for underlying in underlyings:
