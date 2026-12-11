@@ -15,7 +15,9 @@ from adapters.zerodha_adapter import ZerodhaAdapter
 from adapters.kotak_neo_adapter import KotakNeoAdapter
 from adapters.neo_utils import refresh_kotak_token_in_firestore
 from concurrent.futures import ThreadPoolExecutor, as_completed
+import threading
 
+_spot_lock = threading.Lock()
 dotenv.load_dotenv()
 
 
@@ -248,7 +250,16 @@ def execute_strategy(underlying: str, broker: BaseBroker, df: pd.DataFrame = Non
         if spot_cache is not None and underlying in spot_cache:
             current_spot = spot_cache[underlying]
         else:
-            current_spot = get_quote(underlying)
+            with _spot_lock:
+                if spot_cache is not None and underlying in spot_cache:
+                    current_spot = spot_cache[underlying]
+                else:
+                    current_spot = get_quote(underlying)
+                    if spot_cache is not None and current_spot is not None:
+                        spot_cache[underlying] = current_spot
+
+            if not current_spot:
+                return
             if spot_cache is not None and current_spot is not None:
                 spot_cache[underlying] = current_spot
 
@@ -299,49 +310,63 @@ app = FastAPI(
     description="SEBI-compliant Cloud Run Service for Options Trading"
 )
 
-def _run_for_broker(underlying: str, broker: BaseBroker, df: pd.DataFrame, spot_cache: dict):
-    """Run broker-specific position/order logic using pre-fetched 15m candle data."""
-    cfg = strategy_config.get_config(underlying)
-    if broker.get_name() not in cfg.get("brokers", []):
-        print(f"Broker {broker.get_name()} is not enabled for {underlying}")
-        return
 
-    print(f"📊 Processing {underlying} with {broker.get_name()}")
-    execute_strategy(underlying, broker, df=df, spot_cache=spot_cache)
+
+def _run_broker_loop(broker: BaseBroker, underlyings: list[str], history_by_underlying: dict, spot_cache: dict):
+    """Run all enabled underlyings sequentially for a single broker."""
+    broker_name = broker.get_name()
+    print(f"📡 Executing the strategy at: {broker_name}")
+
+    for underlying in underlyings:
+        cfg = strategy_config.get_config(underlying)
+        if broker_name not in cfg.get("brokers", []):
+            print(f"Broker {broker_name} is not enabled for {underlying}")
+            continue
+
+        print(f"📊 Processing {underlying} with {broker_name}")
+        try:
+            execute_strategy(
+                underlying,
+                broker,
+                df=history_by_underlying[underlying],
+                spot_cache=spot_cache,
+            )
+        except Exception as e:
+            print(f"❌ Error during strategy execution for {underlying} on {broker_name}: {str(e)}")
+
+    print(f"✅ Strategy execution loop completed successfully for {broker_name}.")
 
 
 def run_strategy_pipeline():
-    """Fetch Breeze data sequentially per underlying, then fire broker actions concurrently."""
+    """Fetch Breeze data sequentially per underlying, then run one worker per broker."""
     print("⚡ Starting live trading strategy execution...")
+
+    # Pre-initialize brokers & warm up Breeze session before spawning threads
+    bu.generate_session()  # Ensure Breeze session is ready
     brokers = [KotakNeoAdapter(), ZerodhaAdapter()]
     underlyings = strategy_config.get_all_underlyings()
 
-    # Due to concurrency introduction, we have introduced a thread lock in generate_session method of breeze utils.
-    # just to make sure that everything goes smooth, we will call that method once.
-    bu.generate_session()
-
-    # 1. Sequential Breeze fetches only (avoids Breeze rate limits & duplicate calls)
+    # 1. Sequential Breeze historical fetches (respects Breeze rate limits)
     history_by_underlying = {}
     for underlying in underlyings:
+        print("Loading historical data for", underlying)
         history_by_underlying[underlying] = get_history(underlying)
 
-    spot_cache = {}  # Populated once per underlying on first entry signal if needed
+    spot_cache = {}
     futures = []
 
-    # 2. Concurrent execution across brokers/underlyings
-    with ThreadPoolExecutor(max_workers=len(brokers) * max(1, len(underlyings))) as pool:
-        for underlying in underlyings:
-            df = history_by_underlying[underlying]
-            for broker in brokers:
-                futures.append(
-                    pool.submit(_run_for_broker, underlying, broker, df, spot_cache)
-                )
+    # 2. One worker thread per broker (each loops sequentially over its underlyings)
+    with ThreadPoolExecutor(max_workers=len(brokers)) as pool:
+        for broker in brokers:
+            futures.append(
+                pool.submit(_run_broker_loop, broker, underlyings, history_by_underlying, spot_cache)
+            )
 
         for fut in as_completed(futures):
             try:
                 fut.result()
             except Exception as e:
-                print(f"❌ Error during concurrent strategy execution: {str(e)}")
+                print(f"❌ Error in broker worker thread: {str(e)}")
 
     print("✅ Strategy execution loop completed successfully.")
 
